@@ -6,6 +6,35 @@
 const jsonld = require('..');
 const assert = require('assert');
 
+describe('JSON properties named hasOwnProperty', () => {
+  const context = {'hasOwnProperty': 'https://example.com/property'};
+  const input = {
+    '@context': context,
+    '@id': 'https://example.com/subject',
+    'hasOwnProperty': 'value'
+  };
+
+  it('expands and converts a defined term to RDF', async () => {
+    assert.deepEqual(await jsonld.expand(input), [{
+      '@id': 'https://example.com/subject',
+      'https://example.com/property': [{'@value': 'value'}]
+    }]);
+    assert.equal(await jsonld.toRDF(input, {format: 'application/n-quads'}),
+      '<https://example.com/subject> ' +
+      '<https://example.com/property> "value" .\n');
+  });
+
+  it('preserves the term during compaction and framing', async () => {
+    const compacted = await jsonld.compact(input, context);
+    assert.equal(compacted.hasOwnProperty, 'value');
+    const framed = await jsonld.frame(input, {
+      '@context': context,
+      '@id': 'https://example.com/subject'
+    });
+    assert.equal(framed.hasOwnProperty, 'value');
+  });
+});
+
 // TODO: need more tests for jsonld.link and jsonld.merge
 
 describe('link tests', () => {
