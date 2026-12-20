@@ -292,6 +292,43 @@ describe('loading multiple levels of contexts', () => {
   });
 });
 
+describe('remote context URL limit', () => {
+  const makeLoader = (requested, total) => url => {
+    requested.push(url);
+    const index = Number(url.slice(url.lastIndexOf('/') + 1));
+    return {
+      document: {"@context": index < total ?
+        `https://example.com/${index + 1}` :
+        {"name": "https://example.com/name"}},
+      documentUrl: url,
+      contextUrl: null
+    };
+  };
+
+  it('loads 10 remote contexts', async () => {
+    const requested = [];
+    const output = await jsonld.expand({
+      "@context": "https://example.com/1",
+      "name": "test"
+    }, {documentLoader: makeLoader(requested, 10)});
+    assert.equal(requested.length, 10);
+    assert.deepEqual(output, [{
+      "https://example.com/name": [{"@value": "test"}]
+    }]);
+  });
+
+  it('rejects the 11th remote context before loading it', async () => {
+    const requested = [];
+    await assert.rejects(jsonld.expand({
+      "@context": "https://example.com/1",
+      "name": "test"
+    }, {documentLoader: makeLoader(requested, 11)}),
+    error => error.name === 'jsonld.ContextUrlError' &&
+      error.details.code === 'context overflow');
+    assert.equal(requested.length, 10);
+  });
+});
+
 describe('url tests', () => {
   it('should detect absolute IRIs', done => {
     // absolute IRIs
