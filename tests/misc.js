@@ -45,6 +45,21 @@ describe('JSON properties named __proto__', () => {
     assert.equal(compacted.__proto__, 'https://example.com/s');
     assert.equal(Object.getPrototypeOf(compacted), Object.prototype);
   });
+
+  it('preserves __proto__ as an index map key', async () => {
+    const context = {
+      items: {'@id': 'https://example.com/items', '@container': '@index'}
+    };
+    const input = {
+      '@context': context,
+      '@id': 'https://example.com/s',
+      items: JSON.parse('{"__proto__":{"@id":"https://example.com/x"}}')
+    };
+    const compacted = await jsonld.compact(input, context);
+    assert(Object.hasOwn(compacted.items, '__proto__'));
+    assert.deepEqual(compacted.items.__proto__, {'@id': 'https://example.com/x'});
+    assert.equal(Object.getPrototypeOf(compacted.items), Object.prototype);
+  });
 });
 
 // TODO: need more tests for jsonld.link and jsonld.merge
