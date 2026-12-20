@@ -88,6 +88,18 @@ describe('JSON properties named __proto__', () => {
     assert.equal(Object.getPrototypeOf(compacted.term), Object.prototype);
   });
 
+  it('preserves __proto__ when it aliases @graph', async () => {
+    const context = JSON.parse('{"__proto__":"@graph"}');
+    const input = [
+      {'@id': 'https://example.com/a', 'https://example.com/p': 'a'},
+      {'@id': 'https://example.com/b', 'https://example.com/p': 'b'}
+    ];
+    const compacted = await jsonld.compact(input, context);
+    assert(Object.hasOwn(compacted, '__proto__'));
+    assert.equal(compacted.__proto__.length, 2);
+    assert.equal(Object.getPrototypeOf(compacted), Object.prototype);
+  });
+
   it('does not write a __proto__ nest into Object.prototype', async () => {
     const context = JSON.parse('{"__proto__":"@nest",' +
       '"pollutionSentinel":{"@id":"https://example.com/property",' +
