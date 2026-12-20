@@ -330,6 +330,10 @@ const compacted = await jsonld.compact(
   doc, context, {documentLoader: customLoader});
 ```
 
+The processor loads at most 10 distinct remote context URLs during an
+operation. If a document needs more, processing fails with a context URL error.
+This limit also applies when using a custom document loader.
+
 ### Node.js Document Loader User-Agent
 
 It is recommended to set a default `user-agent` header for Node.js
