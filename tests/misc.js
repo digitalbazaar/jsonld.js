@@ -6,6 +6,47 @@
 const jsonld = require('..');
 const assert = require('assert');
 
+describe('JSON properties named __proto__', () => {
+  it('does not use an inherited context from an input document', async () => {
+    const input = JSON.parse('{"@id":"https://example.com/s",' +
+      '"__proto__":{"@context":{"name":"https://example.com/name"}},' +
+      '"name":"Alice"}');
+    assert.deepEqual(await jsonld.expand(input), []);
+    assert.equal(await jsonld.toRDF(input, {
+      format: 'application/n-quads'
+    }), '');
+    await assert.rejects(jsonld.toRDF(input, {
+      format: 'application/n-quads', safe: true
+    }), {name: 'jsonld.ValidationError'});
+  });
+
+  it('preserves a defined __proto__ term in expansion and compaction',
+    async () => {
+      const input = JSON.parse('{"@context":{' +
+        '"__proto__":"https://example.com/name"},' +
+        '"@id":"https://example.com/s","__proto__":"Alice"}');
+      assert.deepEqual(await jsonld.expand(input), [{
+        '@id': 'https://example.com/s',
+        'https://example.com/name': [{'@value': 'Alice'}]
+      }]);
+      const compacted = await jsonld.compact(input, input['@context']);
+      assert(Object.hasOwn(compacted, '__proto__'));
+      assert.equal(compacted.__proto__, 'Alice');
+      assert.equal(Object.getPrototypeOf(compacted), Object.prototype);
+    });
+
+  it('preserves __proto__ when it aliases @id', async () => {
+    const context = JSON.parse('{"__proto__":"@id"}');
+    const compacted = await jsonld.compact({
+      '@id': 'https://example.com/s',
+      'https://example.com/name': 'Alice'
+    }, context);
+    assert(Object.hasOwn(compacted, '__proto__'));
+    assert.equal(compacted.__proto__, 'https://example.com/s');
+    assert.equal(Object.getPrototypeOf(compacted), Object.prototype);
+  });
+});
+
 // TODO: need more tests for jsonld.link and jsonld.merge
 
 describe('link tests', () => {
