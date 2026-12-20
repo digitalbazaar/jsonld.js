@@ -22,6 +22,21 @@ describe('node identifiers matching JavaScript object properties', () => {
         '@context': context, '@id': id, p: 'value'
       });
     });
+
+    it(`preserves ${id} when merging without merging nodes`, async () => {
+      const docs = [
+        {'@context': context, '@id': 'https://example.com/first', p: 'first'},
+        {'@context': context, '@id': id, p: 'second'}
+      ];
+      const merged = await jsonld.merge(docs, null, {
+        base: null, mergeNodes: false
+      });
+      assert.equal(merged.length, 2);
+      assert.deepEqual(merged.find(node => node['@id'] === id), {
+        '@id': id,
+        'https://example.com/p': [{'@value': 'second'}]
+      });
+    });
   }
 
   it('preserves a named graph with a __proto__ identifier', async () => {
@@ -37,6 +52,28 @@ describe('node identifiers matching JavaScript object properties', () => {
         'https://example.com/p': [{'@value': 'value'}]
       }]
     }]);
+  });
+
+  it('preserves a named graph when merging without merging nodes', async () => {
+    const docs = [
+      {'@context': context, '@id': 'https://example.com/first', p: 'first'},
+      {
+        '@context': context,
+        '@id': '__proto__',
+        '@graph': [{'@id': 'https://example.com/n', p: 'second'}]
+      }
+    ];
+    const merged = await jsonld.merge(docs, null, {
+      base: null, mergeNodes: false
+    });
+    assert.equal(merged.length, 2);
+    assert.deepEqual(merged.find(node => node['@id'] === '__proto__'), {
+      '@id': '__proto__',
+      '@graph': [{
+        '@id': 'https://example.com/n',
+        'https://example.com/p': [{'@value': 'second'}]
+      }]
+    });
   });
 });
 
