@@ -6,6 +6,77 @@
 const jsonld = require('..');
 const assert = require('assert');
 
+describe('node identifiers matching JavaScript object properties', () => {
+  const context = {p: 'https://example.com/p'};
+
+  for(const id of ['__proto__', 'constructor', 'toString']) {
+    it(`preserves ${id} during flattening and framing`, async () => {
+      const input = {'@context': context, '@id': id, p: 'value'};
+      assert.deepEqual(await jsonld.flatten(input, null, {base: null}), [{
+        '@id': id,
+        'https://example.com/p': [{'@value': 'value'}]
+      }]);
+      assert.deepEqual(await jsonld.frame(input, {
+        '@context': context
+      }, {base: null}), {
+        '@context': context, '@id': id, p: 'value'
+      });
+    });
+
+    it(`preserves ${id} when merging without merging nodes`, async () => {
+      const docs = [
+        {'@context': context, '@id': 'https://example.com/first', p: 'first'},
+        {'@context': context, '@id': id, p: 'second'}
+      ];
+      const merged = await jsonld.merge(docs, null, {
+        base: null, mergeNodes: false
+      });
+      assert.equal(merged.length, 2);
+      assert.deepEqual(merged.find(node => node['@id'] === id), {
+        '@id': id,
+        'https://example.com/p': [{'@value': 'second'}]
+      });
+    });
+  }
+
+  it('preserves a named graph with a __proto__ identifier', async () => {
+    const input = {
+      '@context': context,
+      '@id': '__proto__',
+      '@graph': [{'@id': 'child', p: 'value'}]
+    };
+    assert.deepEqual(await jsonld.flatten(input, null, {base: null}), [{
+      '@id': '__proto__',
+      '@graph': [{
+        '@id': 'child',
+        'https://example.com/p': [{'@value': 'value'}]
+      }]
+    }]);
+  });
+
+  it('preserves a named graph when merging without merging nodes', async () => {
+    const docs = [
+      {'@context': context, '@id': 'https://example.com/first', p: 'first'},
+      {
+        '@context': context,
+        '@id': '__proto__',
+        '@graph': [{'@id': 'https://example.com/n', p: 'second'}]
+      }
+    ];
+    const merged = await jsonld.merge(docs, null, {
+      base: null, mergeNodes: false
+    });
+    assert.equal(merged.length, 2);
+    assert.deepEqual(merged.find(node => node['@id'] === '__proto__'), {
+      '@id': '__proto__',
+      '@graph': [{
+        '@id': 'https://example.com/n',
+        'https://example.com/p': [{'@value': 'second'}]
+      }]
+    });
+  });
+});
+
 // TODO: need more tests for jsonld.link and jsonld.merge
 
 describe('link tests', () => {
