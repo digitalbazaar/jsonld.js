@@ -60,6 +60,52 @@ describe('JSON properties named __proto__', () => {
     assert.deepEqual(compacted.items.__proto__, {'@id': 'https://example.com/x'});
     assert.equal(Object.getPrototypeOf(compacted.items), Object.prototype);
   });
+
+  it('preserves __proto__ as an index container term', async () => {
+    const context = JSON.parse('{"__proto__":{' +
+      '"@id":"https://example.com/property","@container":"@index"}}');
+    const input = JSON.parse('{"@id":"https://example.com/s",' +
+      '"https://example.com/property":[{' +
+      '"@value":"value","@index":"key"}]}');
+    const compacted = await jsonld.compact(input, context);
+    assert(Object.hasOwn(compacted, '__proto__'));
+    assert.deepEqual(compacted.__proto__, {key: 'value'});
+    assert.equal(Object.getPrototypeOf(compacted), Object.prototype);
+  });
+
+  it('preserves __proto__ when it aliases @value', async () => {
+    const context = JSON.parse('{"__proto__":"@value",' +
+      '"term":"https://example.com/property"}');
+    const input = {
+      '@id': 'https://example.com/s',
+      'https://example.com/property': [{
+        '@value': 'value', '@language': 'en'
+      }]
+    };
+    const compacted = await jsonld.compact(input, context);
+    assert(Object.hasOwn(compacted.term, '__proto__'));
+    assert.equal(compacted.term.__proto__, 'value');
+    assert.equal(Object.getPrototypeOf(compacted.term), Object.prototype);
+  });
+
+  it('does not write a __proto__ nest into Object.prototype', async () => {
+    const context = JSON.parse('{"__proto__":"@nest",' +
+      '"pollutionSentinel":{"@id":"https://example.com/property",' +
+      '"@nest":"__proto__"}}');
+    const input = {
+      '@id': 'https://example.com/s',
+      'https://example.com/property': 'value'
+    };
+    assert(!Object.hasOwn(Object.prototype, 'pollutionSentinel'));
+    try {
+      const compacted = await jsonld.compact(input, context);
+      assert(Object.hasOwn(compacted, '__proto__'));
+      assert.deepEqual(compacted.__proto__, {'pollutionSentinel': 'value'});
+      assert(!Object.hasOwn(Object.prototype, 'pollutionSentinel'));
+    } finally {
+      delete Object.prototype.pollutionSentinel;
+    }
+  });
 });
 
 // TODO: need more tests for jsonld.link and jsonld.merge
