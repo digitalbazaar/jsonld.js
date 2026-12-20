@@ -106,6 +106,16 @@ describe('JSON properties named __proto__', () => {
       delete Object.prototype.pollutionSentinel;
     }
   });
+
+  it('does not nullify a protected __proto__ term', async () => {
+    const protectedContext = JSON.parse('{"@protected":true,' +
+      '"__proto__":"https://example.com/property"}');
+    await assert.rejects(jsonld.expand({
+      '@context': [protectedContext, null],
+      '@id': 'https://example.com/s'
+    }), error => error.name === 'jsonld.SyntaxError' &&
+      error.details.code === 'invalid context nullification');
+  });
 });
 
 // TODO: need more tests for jsonld.link and jsonld.merge
