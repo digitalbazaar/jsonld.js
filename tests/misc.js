@@ -6,6 +6,63 @@
 const jsonld = require('..');
 const assert = require('assert');
 
+describe('non-finite RDF numbers', () => {
+  const context = {value: 'https://example.com/value'};
+
+  it('rejects JSON numbers outside the finite double range', async () => {
+    for(const number of ['1e400', '-1e400']) {
+      const input = JSON.parse('{"@context":{' +
+        '"value":"https://example.com/value"},' +
+        `"@id":"https://example.com/s","value":${number}}`);
+      await assert.rejects(jsonld.toRDF(input, {safe: true}), {
+        name: 'jsonld.InvalidNumber'
+      });
+      await assert.rejects(jsonld.canonize(input), {
+        name: 'jsonld.InvalidNumber'
+      });
+    }
+  });
+
+  it('rejects a programmatic NaN value', async () => {
+    const input = {
+      '@context': context,
+      '@id': 'https://example.com/s',
+      value: NaN
+    };
+    await assert.rejects(jsonld.toRDF(input), {
+      name: 'jsonld.InvalidNumber'
+    });
+  });
+
+  it('rejects non-finite values explicitly typed as xsd:double', async () => {
+    const input = {
+      '@context': {
+        value: {
+          '@id': 'https://example.com/value',
+          '@type': 'http://www.w3.org/2001/XMLSchema#double'
+        }
+      },
+      '@id': 'https://example.com/s',
+      value: '1e400'
+    };
+    await assert.rejects(jsonld.toRDF(input), {
+      name: 'jsonld.InvalidNumber'
+    });
+  });
+
+  it('still converts finite doubles', async () => {
+    const input = {
+      '@context': context,
+      '@id': 'https://example.com/s',
+      value: 1e300
+    };
+    const rdf = await jsonld.toRDF(input);
+    assert.equal(rdf[0].object.datatype.value,
+      'http://www.w3.org/2001/XMLSchema#double');
+    assert.match(rdf[0].object.value, /^1\.0E300$/);
+  });
+});
+
 // TODO: need more tests for jsonld.link and jsonld.merge
 
 describe('link tests', () => {
