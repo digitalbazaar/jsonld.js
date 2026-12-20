@@ -34,20 +34,24 @@ describe('non-finite RDF numbers', () => {
     });
   });
 
-  it('rejects non-finite values explicitly typed as xsd:double', async () => {
-    const input = {
-      '@context': {
-        value: {
-          '@id': 'https://example.com/value',
-          '@type': 'http://www.w3.org/2001/XMLSchema#double'
-        }
-      },
-      '@id': 'https://example.com/s',
-      value: '1e400'
+  it('preserves strings explicitly typed as xsd:double', async () => {
+    const typedContext = {
+      value: {
+        '@id': 'https://example.com/value',
+        '@type': 'http://www.w3.org/2001/XMLSchema#double'
+      }
     };
-    await assert.rejects(jsonld.toRDF(input), {
-      name: 'jsonld.InvalidNumber'
-    });
+    for(const value of ['1e400', '1junk', 'INF']) {
+      const input = {
+        '@context': typedContext,
+        '@id': 'https://example.com/s',
+        value
+      };
+      const rdf = await jsonld.toRDF(input);
+      assert.equal(rdf[0].object.value, value);
+      assert.equal(rdf[0].object.datatype.value,
+        'http://www.w3.org/2001/XMLSchema#double');
+    }
   });
 
   it('still converts finite doubles', async () => {
@@ -60,6 +64,18 @@ describe('non-finite RDF numbers', () => {
     assert.equal(rdf[0].object.datatype.value,
       'http://www.w3.org/2001/XMLSchema#double');
     assert.match(rdf[0].object.value, /^1\.0E300$/);
+    const typedInput = {
+      '@context': {
+        value: {
+          '@id': 'https://example.com/value',
+          '@type': 'http://www.w3.org/2001/XMLSchema#double'
+        }
+      },
+      '@id': 'https://example.com/s',
+      value: 12
+    };
+    const typedRdf = await jsonld.toRDF(typedInput);
+    assert.equal(typedRdf[0].object.value, '1.2E1');
   });
 });
 
