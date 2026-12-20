@@ -6,6 +6,167 @@
 const jsonld = require('..');
 const assert = require('assert');
 
+describe('JSON properties named __proto__', () => {
+  it('does not use an inherited context from an input document', async () => {
+    const input = JSON.parse('{"@id":"https://example.com/s",' +
+      '"__proto__":{"@context":{"name":"https://example.com/name"}},' +
+      '"name":"Alice"}');
+    assert.deepEqual(await jsonld.expand(input), []);
+    assert.equal(await jsonld.toRDF(input, {
+      format: 'application/n-quads'
+    }), '');
+    await assert.rejects(jsonld.toRDF(input, {
+      format: 'application/n-quads', safe: true
+    }), {name: 'jsonld.ValidationError'});
+  });
+
+  it('preserves a defined __proto__ term in expansion and compaction',
+    async () => {
+      const input = JSON.parse('{"@context":{' +
+        '"__proto__":"https://example.com/name"},' +
+        '"@id":"https://example.com/s","__proto__":"Alice"}');
+      assert.deepEqual(await jsonld.expand(input), [{
+        '@id': 'https://example.com/s',
+        'https://example.com/name': [{'@value': 'Alice'}]
+      }]);
+      const compacted = await jsonld.compact(input, input['@context']);
+      assert(Object.hasOwn(compacted, '__proto__'));
+      assert.equal(compacted.__proto__, 'Alice');
+      assert.equal(Object.getPrototypeOf(compacted), Object.prototype);
+    });
+
+  it('preserves __proto__ when it aliases @id', async () => {
+    const context = JSON.parse('{"__proto__":"@id"}');
+    const compacted = await jsonld.compact({
+      '@id': 'https://example.com/s',
+      'https://example.com/name': 'Alice'
+    }, context);
+    assert(Object.hasOwn(compacted, '__proto__'));
+    assert.equal(compacted.__proto__, 'https://example.com/s');
+    assert.equal(Object.getPrototypeOf(compacted), Object.prototype);
+  });
+
+  it('preserves __proto__ as an index map key', async () => {
+    const context = {
+      items: {'@id': 'https://example.com/items', '@container': '@index'}
+    };
+    const input = {
+      '@context': context,
+      '@id': 'https://example.com/s',
+      items: JSON.parse('{"__proto__":{"@id":"https://example.com/x"}}')
+    };
+    const compacted = await jsonld.compact(input, context);
+    assert(Object.hasOwn(compacted.items, '__proto__'));
+    assert.deepEqual(compacted.items.__proto__, {'@id': 'https://example.com/x'});
+    assert.equal(Object.getPrototypeOf(compacted.items), Object.prototype);
+  });
+
+  it('preserves __proto__ as an index container term', async () => {
+    const context = JSON.parse('{"__proto__":{' +
+      '"@id":"https://example.com/property","@container":"@index"}}');
+    const input = JSON.parse('{"@id":"https://example.com/s",' +
+      '"https://example.com/property":[{' +
+      '"@value":"value","@index":"key"}]}');
+    const compacted = await jsonld.compact(input, context);
+    assert(Object.hasOwn(compacted, '__proto__'));
+    assert.deepEqual(compacted.__proto__, {key: 'value'});
+    assert.equal(Object.getPrototypeOf(compacted), Object.prototype);
+  });
+
+  it('preserves __proto__ when it aliases @value', async () => {
+    const context = JSON.parse('{"__proto__":"@value",' +
+      '"term":"https://example.com/property"}');
+    const input = {
+      '@id': 'https://example.com/s',
+      'https://example.com/property': [{
+        '@value': 'value', '@language': 'en'
+      }]
+    };
+    const compacted = await jsonld.compact(input, context);
+    assert(Object.hasOwn(compacted.term, '__proto__'));
+    assert.equal(compacted.term.__proto__, 'value');
+    assert.equal(Object.getPrototypeOf(compacted.term), Object.prototype);
+  });
+
+  it('preserves __proto__ when it aliases @graph', async () => {
+    const context = JSON.parse('{"__proto__":"@graph"}');
+    const input = [
+      {'@id': 'https://example.com/a', 'https://example.com/p': 'a'},
+      {'@id': 'https://example.com/b', 'https://example.com/p': 'b'}
+    ];
+    const compacted = await jsonld.compact(input, context);
+    assert(Object.hasOwn(compacted, '__proto__'));
+    assert.equal(compacted.__proto__.length, 2);
+    assert.equal(Object.getPrototypeOf(compacted), Object.prototype);
+  });
+
+  for(const [keyword, value] of Object.entries({
+    '@index': {'@value': 'value', '@index': 'key'},
+    '@type': {'@value': 'value', '@type': 'https://example.com/Type'},
+    '@language': {'@value': 'value', '@language': 'en'},
+    '@direction': {'@value': 'value', '@direction': 'rtl'},
+    '@list': {'@list': [{'@value': 'value'}]}
+  })) {
+    it(`preserves __proto__ when it aliases ${keyword}`, async () => {
+      const context = JSON.parse(
+        `{"__proto__":"${keyword}","term":"https://example.com/p"}`);
+      const input = {
+        '@id': 'https://example.com/s',
+        'https://example.com/p': [value]
+      };
+      const compacted = await jsonld.compact(input, context);
+      assert(Object.hasOwn(compacted.term, '__proto__'));
+      assert.equal(Object.getPrototypeOf(compacted.term), Object.prototype);
+    });
+  }
+
+  it('does not write a __proto__ nest into Object.prototype', async () => {
+    const context = JSON.parse('{"__proto__":"@nest",' +
+      '"pollutionSentinel":{"@id":"https://example.com/property",' +
+      '"@nest":"__proto__"}}');
+    const input = {
+      '@id': 'https://example.com/s',
+      'https://example.com/property': 'value'
+    };
+    assert(!Object.hasOwn(Object.prototype, 'pollutionSentinel'));
+    try {
+      const compacted = await jsonld.compact(input, context);
+      assert(Object.hasOwn(compacted, '__proto__'));
+      assert.deepEqual(compacted.__proto__, {'pollutionSentinel': 'value'});
+      assert(!Object.hasOwn(Object.prototype, 'pollutionSentinel'));
+    } finally {
+      delete Object.prototype.pollutionSentinel;
+    }
+  });
+
+  it('does not nullify a protected __proto__ term', async () => {
+    const protectedContext = JSON.parse('{"@protected":true,' +
+      '"__proto__":"https://example.com/property"}');
+    await assert.rejects(jsonld.expand({
+      '@context': [protectedContext, null],
+      '@id': 'https://example.com/s'
+    }), error => error.name === 'jsonld.SyntaxError' &&
+      error.details.code === 'invalid context nullification');
+  });
+
+  it('preserves __proto__ terms from imported contexts', async () => {
+    const imported = JSON.parse('{"@context":{' +
+      '"__proto__":"https://example.com/property"}}');
+    const input = JSON.parse('{"@context":{' +
+      '"@import":"https://example.com/context"},' +
+      '"@id":"https://example.com/s","__proto__":"value"}');
+    const documentLoader = url => ({
+      documentUrl: url,
+      contextUrl: null,
+      document: imported
+    });
+    assert.deepEqual(await jsonld.expand(input, {documentLoader}), [{
+      '@id': 'https://example.com/s',
+      'https://example.com/property': [{'@value': 'value'}]
+    }]);
+  });
+});
+
 // TODO: need more tests for jsonld.link and jsonld.merge
 
 describe('link tests', () => {
