@@ -100,6 +100,26 @@ describe('JSON properties named __proto__', () => {
     assert.equal(Object.getPrototypeOf(compacted), Object.prototype);
   });
 
+  for(const [keyword, value] of Object.entries({
+    '@index': {'@value': 'value', '@index': 'key'},
+    '@type': {'@value': 'value', '@type': 'https://example.com/Type'},
+    '@language': {'@value': 'value', '@language': 'en'},
+    '@direction': {'@value': 'value', '@direction': 'rtl'},
+    '@list': {'@list': [{'@value': 'value'}]}
+  })) {
+    it(`preserves __proto__ when it aliases ${keyword}`, async () => {
+      const context = JSON.parse(
+        `{"__proto__":"${keyword}","term":"https://example.com/p"}`);
+      const input = {
+        '@id': 'https://example.com/s',
+        'https://example.com/p': [value]
+      };
+      const compacted = await jsonld.compact(input, context);
+      assert(Object.hasOwn(compacted.term, '__proto__'));
+      assert.equal(Object.getPrototypeOf(compacted.term), Object.prototype);
+    });
+  }
+
   it('does not write a __proto__ nest into Object.prototype', async () => {
     const context = JSON.parse('{"__proto__":"@nest",' +
       '"pollutionSentinel":{"@id":"https://example.com/property",' +
