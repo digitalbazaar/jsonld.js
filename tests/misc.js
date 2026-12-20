@@ -148,6 +148,23 @@ describe('JSON properties named __proto__', () => {
     }), error => error.name === 'jsonld.SyntaxError' &&
       error.details.code === 'invalid context nullification');
   });
+
+  it('preserves __proto__ terms from imported contexts', async () => {
+    const imported = JSON.parse('{"@context":{' +
+      '"__proto__":"https://example.com/property"}}');
+    const input = JSON.parse('{"@context":{' +
+      '"@import":"https://example.com/context"},' +
+      '"@id":"https://example.com/s","__proto__":"value"}');
+    const documentLoader = url => ({
+      documentUrl: url,
+      contextUrl: null,
+      document: imported
+    });
+    assert.deepEqual(await jsonld.expand(input, {documentLoader}), [{
+      '@id': 'https://example.com/s',
+      'https://example.com/property': [{'@value': 'value'}]
+    }]);
+  });
 });
 
 // TODO: need more tests for jsonld.link and jsonld.merge
