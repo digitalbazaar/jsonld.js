@@ -246,6 +246,18 @@ describe('other fromRDF tests', () => {
 });
 
 describe('loading multiple levels of contexts', () => {
+  it('should expand properties with an imported vocabulary', async () => {
+    const url = 'https://example.test/imported.jsonld';
+    const vocab = 'https://example.test/vocab#';
+    const documentLoader = documentUrl => ({
+      documentUrl,
+      document: {'@context': {'@vocab': vocab}}
+    });
+    const input = {'@context': {'@import': url}, name: 'x'};
+    const result = await jsonld.expand(input, {documentLoader});
+    assert.deepStrictEqual(result, [{[vocab + 'name']: [{'@value': 'x'}]}]);
+  });
+
   const documentLoader = url => {
     if(url === 'https://example.com/context1') {
       return {
